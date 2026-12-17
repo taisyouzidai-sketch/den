@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>眠くなる車窓 | 1/fゆらぎトレイン</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #f8fafc;
+            color: #334155;
+            font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            user-select: none;
+        }
+
+        /* 上部の車内エリア */
+        .cabin-section {
+            width: 100%;
+            background: linear-gradient(180deg, #1b222c 0%, #11161d 100%);
+            padding: 24px 16px 28px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        /* 電車の窓枠 */
+        .window-frame {
+            width: 100%;
+            max-width: 760px;
+            aspect-ratio: 16 / 9;
+            background-color: #0b0f17;
+            border: 6px solid #090c12;
+            border-radius: 18px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(0, 0, 0, 0.8);
+            cursor: pointer;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 窓下のカウンター棚 */
+        .window-sill {
+            width: 100%;
+            max-width: 772px;
+            height: 7px;
+            background: linear-gradient(90deg, #1e242d 0%, #323b49 50%, #1e242d 100%);
+            border-radius: 0 0 4px 4px;
+            margin-top: -1px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 下部の白背景コントロールパネル */
+        .controls-container {
+            width: 100%;
+            max-width: 760px;
+            padding: 28px 20px 40px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px 36px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .control-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        .slider-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            accent-color: #2563eb;
+            height: 5px;
+            cursor: pointer;
+        }
+
+        .value-text {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #1e293b;
+            min-width: 72px;
+            text-align: right;
+        }
+
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            font-size: 0.88rem;
+            color: #1e293b;
+            background-color: #fff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        select:focus {
+            border-color: #2563eb;
+        }
+
+        /* トグルスイッチ行 */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 100%;
+            padding-top: 18px;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 48px;
+            height: 26px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider-toggle {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #cbd5e1;
+            transition: 0.25s;
+            border-radius: 26px;
+        }
+
+        .slider-toggle::before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: 0.25s;
+            border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+
+        input:checked+.slider-toggle {
+            background-color: #2563eb;
+        }
+
+        input:checked+.slider-toggle::before {
+            transform: translateX(22px);
+        }
+
+        @media (max-width: 640px) {
+            .controls-container {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+
+            .toggle-row {
+                padding-top: 4px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <section class="cabin-section">
+        <div class="window-frame" id="window-frame">
+            <canvas id="train-canvas"></canvas>
+        </div>
+        <div class="window-sill"></div>
+    </section>
+
+    <main class="controls-container">
+        <!-- 走行速度（車窓スピード） -->
+        <div class="control-group">
+            <label class="control-label">車窓のスピード</label>
+            <div class="slider-row">
+                <input type="range" id="speed-slider" min="20" max="320" value="80">
+                <span class="value-text" id="speed-val">80 km/h</span>
+            </div>
+        </div>
+
+        <!-- 1/fゆらぎ強度 -->
+        <div class="control-group">
+            <label class="control-label">1/fゆらぎ強度</label>
+            <div class="slider-row">
+                <input type="range" id="fluct-slider" min="0" max="100" value="55">
+                <span class="value-text" id="fluct-val">55%</span>
+            </div>
+        </div>
+
+        <!-- ガタンゴトンのテンポ -->
+        <div class="control-group">
+            <label class="control-label">ガタンゴトンのテンポ</label>
+            <div class="slider-row">
+                <input type="range" id="rhythm-slider" min="1" max="100" value="35">
+                <span class="value-text" id="rhythm-val">ゆったり</span>
+            </div>
+        </div>
+
+        <!-- 沿線の車窓風景 -->
+        <div class="control-group">
+            <label class="control-label">沿線の車窓風景</label>
+            <select id="scene-select">
+                <option value="sea_night">海辺の路線（夜）</option>
+                <option value="valley_night">山あいの町沿い（夜）</option>
+                <option value="mountain_morning">山並みと田園（朝）</option>
+                <option value="sea_dusk">海辺の路線（夕方）</option>
+                <option value="city_night" selected>街明かり（夜）</option>
+            </select>
+        </div>
+
+        <!-- 走行音スイッチ -->
+        <div class="control-group" style="grid-column: 1 / -1;">
+            <div class="toggle-row" style="padding-top: 4px;">
+                <span class="control-label">電車の走行音・ガタンゴトン音</span>
+                <label class="switch">
+                    <input type="checkbox" id="sound-toggle">
+                    <span class="slider-toggle"></span>
+                </label>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById("train-canvas");
+        const ctx = canvas.getContext("2d");
+        const windowFrame = document.getElementById("window-frame");
+
+        const speedSlider = document.getElementById("speed-slider");
+        const speedVal = document.getElementById("speed-val");
+        const fluctSlider = document.getElementById("fluct-slider");
+        const fluctVal = document.getElementById("fluct-val");
+        const rhythmSlider = document.getElementById("rhythm-slider");
+        const rhythmVal = document.getElementById("rhythm-val");
+        const sceneSelect = document.getElementById("scene-select");
+        const soundToggle = document.getElementById("sound-toggle");
+
+        // 1/fゆらぎ生成器（Voss-McCartney法ピンクノイズ）
+        class PinkNoise {
+            constructor(octaves = 6) {
+                this.octaves = octaves;
+                this.values = new Array(octaves).fill(0).map(() => Math.random() - 0.5);
+                this.counter = 0;
+            }
+            next() {
+                this.counter++;
+                for (let i = 0; i < this.octaves; i++) {
+                    if ((this.counter & ((1 << i) - 1)) === 0) {
+                        this.values[i] = Math.random() - 0.5;
+                    }
+                }
+                return this.values.reduce((a, b) => a + b, 0) / this.octaves;
+            }
+        }
+
+        const speedNoise = new PinkNoise(6);
+        const swayXNoise = new PinkNoise(5);
+        const swayYNoise = new PinkNoise(5);
+
+        let targetKmh = 80;
+        let fluctStrength = 0.55;
+        let rhythmLevel = 35;
+        let currentScene = "city_night";
+
+        function updateRhythmUI(val) {
+            rhythmLevel = val;
+            rhythmSlider.value = val;
+            if (rhythmLevel <= 25) {
+                rhythmVal.textContent = "超ゆったり";
+            } else if (rhythmLevel <= 55) {
+                rhythmVal.textContent = "ゆったり";
+            } else if (rhythmLevel <= 80) {
+                rhythmVal.textContent = "標準";
+            } else {
+                rhythmVal.textContent = "軽快";
+            }
+        }
+
+        // 星空データ
+        const stars = Array.from({ length: 34 }, () => ({
+            x: Math.random(),
+            y: Math.random() * 0.44,
+            r: 0.8 + Math.random() * 1.3,
+            phase: Math.random() * Math.PI * 2
+        }));
+
+        // 朝の雲データ
+        const morningClouds = [
+            {
+                x: 110,
+                y: 0.14,
+                speed: 0.04,
+                puffs: [
+                    { dx: 0, dy: 0, r: 28 },
+                    { dx: 32, dy: -4, r: 34 },
+                    { dx: 68, dy: 0, r: 30 },
+                    { dx: 98, dy: 4, r: 22 },
+                    { dx: -26, dy: 5, r: 20 }
+                ]
+            },
+            {
+                x: 460,
+                y: 0.16,
+                speed: 0.032,
+                puffs: [
+                    { dx: 0, dy: 0, r: 24 },
+                    { dx: 28, dy: -5, r: 30 },
+                    { dx: 58, dy: 2, r: 24 },
+                    { dx: -22, dy: 4, r: 18 }
+                ]
+            },
+            {
+                x: 780,
+                y: 0.11,
+                speed: 0.048,
+                puffs: [
+                    { dx: 0, dy: 0, r: 30 },
+                    { dx: 38, dy: -3, r: 35 },
+                    { dx: 74, dy: 3, r: 26 },
+                    { dx: -28, dy: 4, r: 22 }
+                ]
+            }
+        ];
+
+        // 朝の田園の丸い木々
+        const morningTrees = Array.from({ length: 6 }, (_, i) => ({
+            x: i * 240 + 40,
+            r: 20 + (i % 2) * 3
+        }));
+
+        // 山あいの町沿い（夜）
+        const valleyHouses = [];
+        let vxCursor = 0;
+        for (let i = 0; i < 24; i++) {
+            const hw = 48 + Math.random() * 68;
+            const hh = 26 + Math.random() * 34;
+            const wins = [];
+            if (Math.random() > 0.58) {
+                const count = Math.random() > 0.7 ? 2 : 1;
+                for (let k = 0; k < count; k++) {
+                    wins.push({
+                        rx: 0.22 + k * 0.36 + Math.random() * 0.12,
+                        ry: 0.35 + Math.random() * 0.25,
+                        color: Math.random() > 0.25 ? "#facc15" : "#bae6fd"
+                    });
+                }
+            }
+            valleyHouses.push({ x: vxCursor, w: hw, h: hh, wins });
+            vxCursor += hw + 8 + Math.random() * 24;
+        }
+        const totalValleySpan = vxCursor;
+
+        // ★ ブラッシュアップした「街あかり（夜）」用の3層ビル＆灯りデータ
+        // 1. 最遠景の地平線に沿って連なる小さな街あかりの粒
+        const distantCityLights = Array.from({ length: 95 }, () => ({
+            x: Math.random() * 1400,
+            yOffset: 6 + Math.random() * 48,
+            size: 1.2 + Math.random() * 1.6,
+            color: Math.random() > 0.35 ? "rgba(253, 224, 71, 0.75)" : "rgba(224, 242, 254, 0.65)",
+            phase: Math.random() * Math.PI * 2
+        }));
+
+        // 2. 3層（0:遠景高層, 1:中景ビル, 2:近景の街並み）の建物と窓明かり
+        const cityBuildings = [];
+        const layerConfigs = [
+            { layer: 0, count: 18, minW: 36, maxW: 56, minH: 115, maxH: 195, winProb: 0.42, gap: 14 },
+            { layer: 1, count: 22, minW: 44, maxW: 72, minH: 70, maxH: 135, winProb: 0.48, gap: 10 },
+            { layer: 2, count: 26, minW: 48, maxW: 82, minH: 38, maxH: 85, winProb: 0.45, gap: 6 }
+        ];
+        const layerSpans = [0, 0, 0];
+
+        layerConfigs.forEach(cfg => {
+            let cursor = 0;
+            for (let i = 0; i < cfg.count; i++) {
+                const bw = cfg.minW + Math.random() * (cfg.maxW - cfg.minW);
+                const bh = cfg.minH + Math.random() * (cfg.maxH - cfg.minH);
+                const stepX = cfg.layer === 0 ? 10 : cfg.layer === 1 ? 12 : 14;
+                const stepY = cfg.layer === 0 ? 12 : cfg.layer === 1 ? 14 : 16;
+                const cols = Math.max(2, Math.floor((bw - 10) / stepX));
+                const rows = Math.max(2, Math.floor((bh - 14) / stepY));
+                const windows = [];
+
+                for (let r = 0; r < rows; r++) {
+                    // フロアごとに明かりがつきやすい帯を作ってリアリティを出す
+                    const floorBias = Math.random() > 0.3 ? 1.0 : 0.35;
+                    for (let c = 0; c < cols; c++) {
+                        if (Math.random() < cfg.winProb * floorBias) {
+                            const rnd = Math.random();
+                            const color = rnd < 0.55 ? "#fde047" : rnd < 0.82 ? "#fdba74" : "#e0f2fe";
+                            windows.push({ r, c, stepX, stepY, color });
+                        }
+                    }
+                }
+
+                // 高層ビルの一部には赤い航空障害灯（屋上の点滅灯）を付ける
+                const hasBeacon = cfg.layer === 0 && bh > 155 && Math.random() > 0.45;
+
+                cityBuildings.push({
+                    layer: cfg.layer,
+                    x: cursor,
+                    w: bw,
+                    h: bh,
+                    windows,
+                    hasBeacon,
+                    beaconPhase: Math.random() * Math.PI * 2
+                });
+                cursor += bw + Math.random() * cfg.gap;
+            }
+            layerSpans[cfg.layer] = cursor;
+        });
+
+        // 手前の街灯
+        const streetLamps = Array.from({ length: 6 }, (_, i) => ({
+            x: i * 280 + Math.random() * 90,
+            h: 64 + Math.random() * 34
+        }));
+
+        // 電柱（腕木付き）
+        const poles = [60, 460, 860];
+
+        // 夕方の反射ポール
+        const posts = Array.from({ length: 8 }, (_, i) => i * 180);
+
+        let smoothSpeed = 3.2;
+        let smoothSwayX = 0;
+        let smoothSwayY = 0;
+        let hillOffset1 = 0;
+        let hillOffset2 = 0;
+        let hillOffset3 = 0;
+        let hillOffset4 = 0;
+
+        function resize() {
+            const rect = windowFrame.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+        }
+        window.addEventListener("resize", resize);
+        resize();
+
+        function draw(time) {
+            const w = canvas.width;
+            const h = canvas.height;
+            const scale = w / 760;
+            const t = time * 0.001;
+
+            const speedRatio = targetKmh / 80;
+            const baseSpd = Math.pow(speedRatio, 1.15) * 3.4;
+            const fluctAmp = fluctStrength * 2.4 * Math.min(2.0, speedRatio);
+            const desiredSpeed = Math.max(0.4, baseSpd + speedNoise.next() * fluctAmp);
+            smoothSpeed += (desiredSpeed - smoothSpeed) * 0.05;
+
+            if (isSoundOn && audioCtx && audioCtx._filter) {
+                const clampedRatio = Math.min(1.0, (targetKmh / 320) * 0.6 + (rhythmLevel / 100) * 0.4);
+                const targetFreq = 145 + clampedRatio * 85;
+                audioCtx._filter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.25);
+            }
+
+            const swayAmp = (0.3 + fluctStrength * 1.1) * Math.min(1.6, speedRatio);
+            const targetSwayX = swayXNoise.next() * (w * 0.006) * swayAmp;
+            const targetSwayY = swayYNoise.next() * (h * 0.01) * swayAmp;
+            smoothSwayX += (targetSwayX - smoothSwayX) * 0.08;
+            smoothSwayY += (targetSwayY - smoothSwayY) * 0.08;
+
+            ctx.save();
+            ctx.translate(smoothSwayX, smoothSwayY);
+
+            const groundY = h * 0.85;
+
+            if (currentScene === "sea_night") {
+                drawSeaNight(w, h, scale, groundY, t);
+            } else if (currentScene === "valley_night") {
+                drawValleyNight(w, h, scale, groundY, t);
+            } else if (currentScene === "mountain_morning") {
+                drawMountainMorning(w, h, scale, groundY);
+            } else if (currentScene === "sea_dusk") {
+                drawSeaDusk(w, h, scale, groundY, t);
+            } else if (currentScene === "city_night") {
+                drawCityNight(w, h, scale, groundY, t);
+            }
+
+            // 共通：上部のたわんだ2本の電線
+            const isMorning = currentScene === "mountain_morning";
+            ctx.strokeStyle = isMorning ? "rgba(45, 58, 72, 0.72)" : "rgba(15, 20, 30, 0.85)";
+            ctx.lineWidth = 1.4 * scale;
+            [0.09, 0.135].forEach((wireY, idx) => {
+                ctx.beginPath();
+                for (let x = -20; x <= w + 20; x += 25) {
+                    const sag = Math.sin(((x + idx * 140) / w) * Math.PI) * (h * 0.02);
+                    const y = h * wireY + sag;
+                    if (x === -20) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            });
+
+            // 共通：腕木（横棒）付きの電柱
+            const poleSpan = Math.max(w * 1.6, 1200 * scale);
+            ctx.fillStyle = isMorning ? "#475569" : "#0b0f17";
+            poles.forEach((px, idx) => {
+                poles[idx] -= smoothSpeed * 2.8 * scale;
+                while (poles[idx] < -50 * scale) poles[idx] += poleSpan;
+
+                const curX = poles[idx];
+                const pw = 6.5 * scale;
+                ctx.fillRect(curX, -20, pw, h + 40);
+                ctx.fillRect(curX - 11 * scale, h * 0.088, pw + 22 * scale, 3 * scale);
+                ctx.fillRect(curX - 9 * scale, h * 0.133, pw + 18 * scale, 2.5 * scale);
+            });
+
+            ctx.restore();
+            requestAnimationFrame(draw);
+        }
+
+        // --- 海辺の路線（夜） ---
+        function drawSeaNight(w, h, scale, groundY, t) {
+            const horizonY = h * 0.62;
+
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+            skyGrad.addColorStop(0, "#0b101b");
+            skyGrad.addColorStop(1, "#162033");
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(-20, -20, w + 40, horizonY + 20);
+
+            drawStars(w, h, scale, t);
+
+            const mx = w * 0.74;
+            const my = h * 0.24;
+            drawCrescentMoon(mx, my, w * 0.022);
+
+            hillOffset1 = (hillOffset1 + smoothSpeed * 0.05 * scale) % w;
+            drawHill(w, horizonY, 1.0, 0.05, hillOffset1, "#121a2b", 1.8);
+
+            const seaGrad = ctx.createLinearGradient(0, horizonY, 0, groundY);
+            seaGrad.addColorStop(0, "#101829");
+            seaGrad.addColorStop(1, "#090e18");
+            ctx.fillStyle = seaGrad;
+            ctx.fillRect(-20, horizonY, w + 40, groundY - horizonY);
+
+            ctx.fillStyle = "rgba(254, 249, 195, 0.32)";
+            const reflections = [
+                { dy: 16, w: 18 },
+                { dy: 34, w: 32 },
+                { dy: 54, w: 48 },
+                { dy: 76, w: 68 }
+            ];
+            reflections.forEach(ref => {
+                const ry = horizonY + ref.dy * scale;
+                if (ry < groundY - 8 * scale) {
+                    ctx.fillRect(mx - (ref.w * 0.5) * scale, ry, ref.w * scale, 1.6 * scale);
+                }
+            });
+
+            drawStreetLamps(w, scale, groundY);
+
+            ctx.fillStyle = "#080b12";
+            ctx.fillRect(-20, groundY, w + 40, h - groundY + 20);
+        }
+
+        // --- 山あいの町沿い（夜） ---
+        function drawValleyNight(w, h, scale, groundY, t) {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, "#0b101b");
+            skyGrad.addColorStop(1, "#162033");
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(-20, -20, w + 40, groundY + 20);
+
+            drawStars(w, h, scale, t);
+            drawCrescentMoon(w * 0.74, h * 0.24, w * 0.022);
+
+            hillOffset1 = (hillOffset1 + smoothSpeed * 0.08 * scale) % w;
+            drawHill(w, h, 0.60, 0.11, hillOffset1, "#111827", 1.9);
+
+            hillOffset2 = (hillOffset2 + smoothSpeed * 0.16 * scale) % w;
+            drawHill(w, h, 0.67, 0.08, hillOffset2, "#0d1320", 2.5);
+
+            valleyHouses.forEach(house => {
+                house.x -= (smoothSpeed * 0.45) / scale;
+                while (house.x < -120) house.x += totalValleySpan;
+
+                const hx = house.x * scale;
+                const hw = house.w * scale;
+                const hh = house.h * scale;
+                const hy = groundY - hh;
+
+                ctx.fillStyle = "#0b101a";
+                ctx.fillRect(hx, hy, hw, hh);
+
+                house.wins.forEach(win => {
+                    const wx = hx + hw * win.rx;
+                    const wy = hy + hh * win.ry;
+                    ctx.fillStyle = win.color;
+                    ctx.fillRect(wx, wy, 5.5 * scale, 5.5 * scale);
+                });
+            });
+
+            drawStreetLamps(w, scale, groundY);
+
+            ctx.fillStyle = "#080b12";
+            ctx.fillRect(-20, groundY, w + 40, h - groundY + 20);
+        }
+
+        // --- 山並みと田園（朝） ---
+        function drawMountainMorning(w, h, scale, groundY) {
+            const fieldY = h * 0.62;
+
+            const sky = ctx.createLinearGradient(0, 0, 0, fieldY);
+            sky.addColorStop(0, "#5a8ec2");
+            sky.addColorStop(0.58, "#9ec4e2");
+            sky.addColorStop(1, "#ebe3d5");
+            ctx.fillStyle = sky;
+            ctx.fillRect(-20, -20, w + 40, fieldY + 20);
+
+            const cloudSpan = Math.max(w * 1.5, 1150 * scale);
+            ctx.fillStyle = "#f8fafc";
+            morningClouds.forEach(cl => {
+                cl.x -= smoothSpeed * cl.speed * scale;
+                while (cl.x < -180 * scale) cl.x += cloudSpan;
+
+                ctx.beginPath();
+                cl.puffs.forEach(p => {
+                    ctx.moveTo(cl.x + p.dx * scale, h * cl.y + p.dy * scale);
+                    ctx.arc(cl.x + p.dx * scale, h * cl.y + p.dy * scale, p.r * scale, 0, Math.PI * 2);
+                });
+                ctx.fill();
+            });
+
+            hillOffset1 = (hillOffset1 + smoothSpeed * 0.04 * scale) % w;
+            drawHill(w, fieldY, 1.0, 0.22, hillOffset1, "#9cb2c9", 1.7);
+
+            hillOffset2 = (hillOffset2 + smoothSpeed * 0.07 * scale) % w;
+            drawHill(w, fieldY, 1.0, 0.16, hillOffset2, "#87a1bd", 2.3);
+
+            const mist = ctx.createLinearGradient(0, fieldY - 45 * scale, 0, fieldY);
+            mist.addColorStop(0, "rgba(235, 227, 213, 0)");
+            mist.addColorStop(1, "rgba(235, 227, 213, 0.45)");
+            ctx.fillStyle = mist;
+            ctx.fillRect(-20, fieldY - 45 * scale, w + 40, 45 * scale);
+
+            const sx = w * 0.74;
+            const sy = fieldY - 22 * scale;
+            const sunGlow = ctx.createRadialGradient(sx, sy, 8 * scale, sx, sy, 62 * scale);
+            sunGlow.addColorStop(0, "rgba(255, 245, 215, 0.9)");
+            sunGlow.addColorStop(0.45, "rgba(251, 191, 130, 0.35)");
+            sunGlow.addColorStop(1, "rgba(251, 191, 130, 0)");
+            ctx.fillStyle = sunGlow;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 62 * scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#fffbeb";
+            ctx.beginPath();
+            ctx.arc(sx, sy, 21 * scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            hillOffset3 = (hillOffset3 + smoothSpeed * 0.12 * scale) % w;
+            drawHill(w, fieldY, 1.0, 0.13, hillOffset3, "#6d88a3", 2.9);
+
+            hillOffset4 = (hillOffset4 + smoothSpeed * 0.18 * scale) % w;
+            drawHill(w, fieldY, 1.0, 0.06, hillOffset4, "#5d788f", 3.6);
+
+            ctx.fillStyle = "#3f6349";
+            ctx.fillRect(-20, fieldY, w + 40, groundY - fieldY);
+
+            ctx.strokeStyle = "rgba(88, 130, 98, 0.55)";
+            ctx.lineWidth = 1.5 * scale;
+            [0.25, 0.52, 0.8].forEach(ratio => {
+                const ly = fieldY + (groundY - fieldY) * ratio;
+                ctx.beginPath();
+                ctx.moveTo(-20, ly);
+                ctx.lineTo(w + 20, ly);
+                ctx.stroke();
+            });
+
+            const treeSpan = Math.max(w * 1.5, 1440 * scale);
+            morningTrees.forEach(tr => {
+                tr.x -= smoothSpeed * 0.9 * scale;
+                while (tr.x < -40 * scale) tr.x += treeSpan;
+
+                const trunkBaseY = fieldY + (groundY - fieldY) * 0.52;
+                const trR = tr.r * scale;
+
+                ctx.fillStyle = "#5c4033";
+                ctx.fillRect(tr.x - 2 * scale, trunkBaseY - 22 * scale, 4 * scale, 22 * scale);
+
+                ctx.fillStyle = "#628c6c";
+                ctx.beginPath();
+                ctx.arc(tr.x, trunkBaseY - 28 * scale, trR, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.fillStyle = "#1c2833";
+            ctx.fillRect(-20, groundY, w + 40, h - groundY + 20);
+        }
+
+        // --- 海辺の路線（夕方） ---
+        function drawSeaDusk(w, h, scale, groundY, t) {
+            const horizonY = h * 0.56;
+
+            const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+            sky.addColorStop(0, "#1c192b");
+            sky.addColorStop(0.65, "#33263a");
+            sky.addColorStop(0.88, "#5c3645");
+            sky.addColorStop(1, "#7d454d");
+            ctx.fillStyle = sky;
+            ctx.fillRect(-20, -20, w + 40, horizonY + 20);
+
+            stars.forEach(st => {
+                const alpha = 0.25 + 0.4 * Math.sin(t * 1.6 + st.phase);
+                ctx.fillStyle = `rgba(226, 232, 240, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(st.x * w, st.y * h, st.r * scale * 0.85, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            const mx = w * 0.71;
+            const my = horizonY - 46 * scale;
+            const moonGlow = ctx.createRadialGradient(mx, my, 8 * scale, mx, my, 52 * scale);
+            moonGlow.addColorStop(0, "rgba(217, 138, 114, 0.35)");
+            moonGlow.addColorStop(1, "rgba(217, 138, 114, 0)");
+            ctx.fillStyle = moonGlow;
+            ctx.beginPath();
+            ctx.arc(mx, my, 52 * scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#b57667";
+            ctx.beginPath();
+            ctx.arc(mx, my, 18 * scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            hillOffset1 = (hillOffset1 + smoothSpeed * 0.06 * scale) % w;
+            drawHill(w, horizonY, 1.0, 0.06, hillOffset1, "#181524", 1.8);
+
+            const sea = ctx.createLinearGradient(0, horizonY, 0, groundY);
+            sea.addColorStop(0, "#242036");
+            sea.addColorStop(1, "#161624");
+            ctx.fillStyle = sea;
+            ctx.fillRect(-20, horizonY, w + 40, groundY - horizonY);
+
+            ctx.fillStyle = "rgba(181, 118, 103, 0.28)";
+            [18, 36, 56, 78, 102].forEach((dy, i) => {
+                const ry = horizonY + dy * scale;
+                const rw = (18 + i * 7) * scale;
+                if (ry < groundY - 6 * scale) {
+                    ctx.fillRect(mx - rw * 0.5, ry, rw, 1.8 * scale);
+                }
+            });
+
+            ctx.fillStyle = "#0e121a";
+            ctx.fillRect(-20, groundY, w + 40, h - groundY + 20);
+
+            const postSpan = Math.max(w * 1.4, 1080 * scale);
+            posts.forEach((px, idx) => {
+                posts[idx] -= smoothSpeed * 1.6 * scale;
+                while (posts[idx] < -20 * scale) posts[idx] += postSpan;
+
+                const curX = posts[idx];
+                ctx.fillStyle = "#293241";
+                ctx.fillRect(curX, groundY - 12 * scale, 3 * scale, 16 * scale);
+                ctx.fillStyle = "#facc15";
+                ctx.beginPath();
+                ctx.arc(curX + 1.5 * scale, groundY - 12 * scale, 2.2 * scale, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        // --- ★ ブラッシュアップ版：街明かり（夜） ---
+        function drawCityNight(w, h, scale, groundY, t) {
+            // 夜空（街の明かりで地平線付近がほんのり明るく滲むグラデーション）
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, "#090d16");
+            skyGrad.addColorStop(0.65, "#11192b");
+            skyGrad.addColorStop(1, "#1e293b");
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(-20, -20, w + 40, groundY + 20);
+
+            drawStars(w, h, scale, t);
+            drawCrescentMoon(w * 0.78, h * 0.20, w * 0.021);
+
+            // 1. 最遠景の地平線に沿って広がる街あかりの光の帯
+            const cityGlow = ctx.createLinearGradient(0, groundY - 85 * scale, 0, groundY);
+            cityGlow.addColorStop(0, "rgba(253, 224, 71, 0)");
+            cityGlow.addColorStop(1, "rgba(253, 186, 116, 0.14)");
+            ctx.fillStyle = cityGlow;
+            ctx.fillRect(-20, groundY - 85 * scale, w + 40, 85 * scale);
+
+            // 遠くで無数にきらめく小さな街灯・家の明かりの粒
+            const distSpan = Math.max(w * 1.5, 1300 * scale);
+            distantCityLights.forEach(lt => {
+                lt.x -= smoothSpeed * 0.12 * scale;
+                while (lt.x < -20 * scale) lt.x += distSpan;
+
+                const alpha = 0.45 + 0.45 * Math.sin(t * 2.2 + lt.phase);
+                ctx.fillStyle = lt.color;
+                ctx.globalAlpha = alpha;
+                ctx.fillRect(lt.x, groundY - lt.yOffset * scale, lt.size * scale, lt.size * scale);
+            });
+            ctx.globalAlpha = 1;
+
+            // 2. 3層のビル・街並み（0:遠景高層 → 1:中景ビル → 2:近景の街並み）
+            const layerSpeeds = [0.18, 0.36, 0.65];
+            const layerColors = ["#0f172a", "#0b1120", "#080c17"];
+
+            [0, 1, 2].forEach(layerIdx => {
+                const sp = layerSpeeds[layerIdx];
+                const bColor = layerColors[layerIdx];
+                const span = layerSpans[layerIdx];
+                const winSize = layerIdx === 0 ? 3.5 : layerIdx === 1 ? 4.5 : 5.5;
+
+                cityBuildings.forEach(b => {
+                    if (b.layer !== layerIdx) return;
+                    b.x -= (smoothSpeed * sp) / scale;
+                    while (b.x < -120) b.x += span;
+
+                    const bx = b.x * scale;
+                    const bw = b.w * scale;
+                    const bh = b.h * scale;
+                    const by = groundY - bh;
+
+                    // ビルのシルエット
+                    ctx.fillStyle = bColor;
+                    ctx.fillRect(bx, by, bw, bh);
+
+                    // 窓明かり
+                    b.windows.forEach(win => {
+                        const wx = bx + (6 + win.c * win.stepX) * scale;
+                        const wy = by + (8 + win.r * win.stepY) * scale;
+                        if (wx + winSize * scale < bx + bw - 3 * scale && wy + winSize * scale < groundY - 6 * scale) {
+                            ctx.fillStyle = win.color;
+                            ctx.fillRect(wx, wy, winSize * scale, winSize * scale);
+                        }
+                    });
+
+                    // 高層ビルの屋上でゆっくり点滅する赤い航空障害灯
+                    if (b.hasBeacon) {
+                        const pulse = 0.25 + 0.75 * Math.max(0, Math.sin(t * 2.6 + b.beaconPhase));
+                        const rx = bx + bw * 0.5;
+                        const ry = by - 3 * scale;
+
+                        const redGlow = ctx.createRadialGradient(rx, ry, 0, rx, ry, 10 * scale);
+                        redGlow.addColorStop(0, `rgba(248, 113, 113, ${pulse})`);
+                        redGlow.addColorStop(1, "rgba(248, 113, 113, 0)");
+                        ctx.fillStyle = redGlow;
+                        ctx.beginPath();
+                        ctx.arc(rx, ry, 10 * scale, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.fillStyle = `rgba(254, 202, 202, ${pulse})`;
+                        ctx.beginPath();
+                        ctx.arc(rx, ry, 1.5 * scale, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                });
+            });
+
+            // 3. 手前の街灯（ボケた丸い光）
+            drawStreetLamps(w, scale, groundY);
+
+            // 4. 最手前の地面シルエット
+            ctx.fillStyle = "#060911";
+            ctx.fillRect(-20, groundY, w + 40, h - groundY + 20);
+        }
+
+        // --- 共通ヘルパー ---
+        function drawStars(w, h, scale, t) {
+            stars.forEach(st => {
+                const alpha = 0.35 + 0.45 * Math.sin(t * 1.8 + st.phase);
+                ctx.fillStyle = `rgba(241, 245, 249, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(st.x * w, st.y * h, st.r * scale, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawStreetLamps(w, scale, groundY) {
+            const lampSpan = Math.max(w * 1.6, 1450 * scale);
+            streetLamps.forEach(lp => {
+                lp.x -= smoothSpeed * 1.2 * scale;
+                while (lp.x < -60 * scale) lp.x += lampSpan;
+
+                const lh = lp.h * scale;
+                const lx = lp.x;
+                const ly = groundY - lh;
+
+                ctx.fillStyle = "#161e2e";
+                ctx.fillRect(lx - 1.5 * scale, ly, 3 * scale, lh);
+
+                const glowR = 16 * scale;
+                const g = ctx.createRadialGradient(lx, ly, 1 * scale, lx, ly, glowR);
+                g.addColorStop(0, "rgba(254, 240, 138, 0.9)");
+                g.addColorStop(0.35, "rgba(250, 204, 21, 0.35)");
+                g.addColorStop(1, "rgba(250, 204, 21, 0)");
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(lx, ly, glowR, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawCrescentMoon(cx, cy, r) {
+            const glow = ctx.createRadialGradient(cx, cy, r * 0.5, cx, cy, r * 3.8);
+            glow.addColorStop(0, "rgba(254, 249, 195, 0.22)");
+            glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r * 3.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = "#fef9c3";
+            ctx.fill();
+
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.beginPath();
+            ctx.arc(cx + r * 0.42, cy - r * 0.18, r * 0.88, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawHill(w, h, baseRatio, ampRatio, offset, color, freq = 2.0) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(-20, h);
+            for (let x = -20; x <= w + 40; x += 16) {
+                const nx = (x + offset) / w;
+                const y =
+                    h * baseRatio -
+                    Math.sin(nx * Math.PI * freq) * (h * ampRatio) -
+                    Math.cos(nx * Math.PI * (freq * 2.15)) * (h * ampRatio * 0.4);
+                ctx.lineTo(x, y);
+            }
+            ctx.lineTo(w + 40, h);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // --- Web Audio API による電車の走行音 ---
+        let audioCtx = null;
+        let isSoundOn = false;
+        let railTimer = null;
+
+        function setSoundState(on) {
+            isSoundOn = on;
+            soundToggle.checked = on;
+            if (on) {
+                startAudio();
+            } else {
+                stopAudio();
+            }
+        }
+
+        function startAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === "suspended") audioCtx.resume();
+
+            const bufferSize = 2 * audioCtx.sampleRate;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+            for (let i = 0; i < bufferSize; i++) {
+                const w = Math.random() * 2 - 1;
+                b0 = 0.99886 * b0 + w * 0.0555179;
+                b1 = 0.99332 * b1 + w * 0.0750759;
+                b2 = 0.96900 * b2 + w * 0.1538520;
+                b3 = 0.86650 * b3 + w * 0.3104856;
+                b4 = 0.55000 * b4 + w * 0.5329522;
+                b5 = -0.7616 * b5 - w * 0.0168980;
+                data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.04;
+                b6 = w * 0.115926;
+            }
+
+            const src = audioCtx.createBufferSource();
+            src.buffer = buffer;
+            src.loop = true;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = "lowpass";
+            filter.frequency.value = 180;
+
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0.45;
+
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            src.start(0);
+            audioCtx._src = src;
+            audioCtx._filter = filter;
+
+            const scheduleClick = () => {
+                if (!isSoundOn) return;
+                playRailThump();
+                const baseInterval = 2500 - (rhythmLevel / 100) * 1850;
+                const doubleGap = Math.max(115, Math.min(200, baseInterval * 0.095));
+
+                setTimeout(playRailThump, doubleGap);
+                const nextDelay = baseInterval + speedNoise.next() * (baseInterval * 0.42 * fluctStrength);
+                railTimer = setTimeout(scheduleClick, Math.max(550, nextDelay));
+            };
+            scheduleClick();
+        }
+
+        function playRailThump() {
+            if (!audioCtx || !isSoundOn) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(75 + Math.random() * 12, now);
+            osc.frequency.exponentialRampToValueAtTime(30, now + 0.09);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.11);
+        }
+
+        function stopAudio() {
+            clearTimeout(railTimer);
+            if (audioCtx && audioCtx._src) {
+                audioCtx._src.stop();
+                audioCtx._src.disconnect();
+                audioCtx._src = null;
+            }
+        }
+
+        // イベント登録
+        windowFrame.addEventListener("click", () => setSoundState(!isSoundOn));
+        soundToggle.addEventListener("change", (e) => setSoundState(e.target.checked));
+
+        speedSlider.addEventListener("input", (e) => {
+            targetKmh = Number(e.target.value);
+            speedVal.textContent = `${targetKmh} km/h`;
+
+            const autoRhythm = Math.round(15 + ((targetKmh - 20) / 300) * 85);
+            updateRhythmUI(autoRhythm);
+        });
+
+        fluctSlider.addEventListener("input", (e) => {
+            const val = Number(e.target.value);
+            fluctStrength = val / 100;
+            fluctVal.textContent = `${val}%`;
+        });
+
+        rhythmSlider.addEventListener("input", (e) => {
+            updateRhythmUI(Number(e.target.value));
+        });
+
+        sceneSelect.addEventListener("change", (e) => {
+            currentScene = e.target.value;
+        });
+
+        requestAnimationFrame(draw);
+    </script>
+</body>
+
+</html>
